@@ -2,9 +2,7 @@
 module Level2 where
 
 import Control.Applicative (ZipList (..))
-import Examples qualified as E
 import Level1 (Player (..))
-import MetaUtils (todo, todoImpl)
 
 
 -- 2.1. Точка в многомерном пространстве.
@@ -22,12 +20,14 @@ import MetaUtils (todo, todoImpl)
 -- Законы Applicative и их имена — в лекции 8, слайд 23.
 
 identityCounterexample :: [Int]
-identityCounterexample = todo "2.1 Identity"
+identityCounterexample = [1, 2]
 
 newtype PointN a = PointN { getPointN :: [a] }
   deriving (Eq, Show, Functor)
 
-todoImpl ''Applicative ''PointN
+instance Applicative PointN where
+  pure x = PointN (repeat x)
+  PointN fs <*> PointN xs = PointN (zipWith ($) fs xs)
 
 
 -- 2.2. Точка с произвольными индексами.
@@ -44,9 +44,12 @@ pointIExample = PointI $ \case
   "y" -> 4
   unknown -> error $ "Unexpected component index: " <> unknown
 
-todoImpl ''Functor ''PointI
+instance Functor (PointI i) where
+  fmap f (PointI xs) = PointI (f . xs)
 
-todoImpl ''Applicative ''PointI
+instance Applicative (PointI i) where
+  pure x = PointI (const x)
+  PointI fs <*> PointI xs = PointI $ \i -> fs i (xs i)
 
 
 -- 2.3. Композиция аппликативных функторов.
@@ -66,9 +69,12 @@ todoImpl ''Applicative ''PointI
 newtype Compose f g a = Compose { getCompose :: f (g a) }
   deriving (Eq, Show)
 
-todoImpl ''Functor ''Compose
+instance (Functor f, Functor g) => Functor (Compose f g) where
+  fmap h (Compose xs) = Compose (fmap (fmap h) xs)
 
-todoImpl ''Applicative ''Compose
+instance (Applicative f, Applicative g) => Applicative (Compose f g) where
+  pure x = Compose (pure (pure x))
+  Compose fs <*> Compose xs = Compose (liftA2 (<*>) fs xs)
 
 
 -- 2.4. Сравнение бинарных функций.
@@ -81,7 +87,9 @@ todoImpl ''Applicative ''Compose
 type Walkable a = (Enum a, Bounded a)
 
 sameBinary :: (Walkable a, Walkable b, Eq c) => (a -> b -> c) -> (a -> b -> c) -> Bool
-sameBinary = todo "2.4"
+sameBinary f g = and (liftA2 (==) (results f) (results g))
+  where
+    results h = ZipList (h <$> [minBound .. maxBound] <*> [minBound .. maxBound])
 
 
 -- 2.5. Разное: лучший игрок.
@@ -92,4 +100,9 @@ sameBinary = todo "2.4"
 -- Способ решения выберите сами.
 
 bestPlayer :: [Player] -> Maybe Player
-bestPlayer = todo "2.5"
+bestPlayer [] = Nothing
+bestPlayer (first : rest) = Just (foldl' better first rest)
+  where
+    better best player
+      | playerScore player > playerScore best = player
+      | otherwise = best
